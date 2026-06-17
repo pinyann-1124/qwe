@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 行為智能記帳本</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, '微軟正黑體';
+            background-color: #faf8f5;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: 40px auto;
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            font-size: 24px;
+            margin-bottom: 30px;
+        }
+        .balance-card {
+            background-color: #edf2f7;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 25px;
+        }
+        .balance-title {
+            font-size: 14px;
+            color: #718096;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .balance-amount {
+            font-size: 36px;
+            font-weight: bold;
+            color: #2d3748;
+            margin-top: 5px;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #4a5568;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #3182ce;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        button:hover {
+            background-color: #2b6cb0;
+        }
+        .status-msg {
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 15px;
+            display: none;
+            font-weight: bold;
+        }
+        .error-mode {
+            background-color: #fed7d7;
+            color: #9b2c2c;
+            border: 1px solid #feb2b2;
+        }
+        .success-mode {
+            background-color: #c6f6d5;
+            color: #22543d;
+            border: 1px solid #9ae6b4;
+        }
+        .ai-counter {
+            text-align: right;
+            font-size: 13px;
+            color: #718096;
+            margin-top: 5px;
+        }
+        .history-section {
+            margin-top: 35px;
+        }
+        .history-title {
+            font-size: 18px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 8px;
+            color: #4a5568;
+        }
+        .history-list {
+            list-style: none;
+            padding: 0;
+            margin: 10px 0 0 0;
+        }
+        .history-item {
+            padding: 12px;
+            border-bottom: 1px solid #edf2f7;
+            font-size: 15px;
+            display: block;
+            overflow: hidden;
+        }
+        .badge {
+            float: right;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+        }
+        .badge-spend { background-color: #e53e3e; }
+        .badge-save { background-color: #38a169; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🤖 AI 行為智慧分類記帳</h1>
+
+    <div class="balance-card">
+        <div class="balance-title">目前帳戶餘額</div>
+        <div class="balance-amount" id="balanceDisplay">$0</div>
+    </div>
+
+    <div class="input-group">
+        <label for="behaviorInput">請輸入你剛才發生的行為文字：</label>
+        <input type="text" id="behaviorInput" placeholder="例如：我今天買午餐花了 120 元 / 發薪水存了 30000">
+        <div class="ai-counter" id="aiCounterDisplay">AI 今日額度：0 / 5</div>
+    </div>
+    
+    <button id="submitBtn" onclick="submitBehavior()">交給 AI 分析並記帳</button>
+
+    <div id="statusMsg" class="status-msg"></div>
+
+    <div class="history-section">
+        <div class="history-title">AI 分類歷史明細</div>
+        <ul id="historyList" class="history-list">
+            </ul>
+    </div>
+</div>
+
+<script>
+    // 網頁開啟時，自動去後端載入最新狀態
+    window.onload = function() {
+        updateStatus();
+    };
+
+    // 刷新前端畫面狀態的工具方法
+    async function updateStatus() {
+        try {
+            const response = await fetch('/api/status');
+            const data = await response.json();
+            
+            // 更新餘額與計數器
+            document.getElementById('balanceDisplay').innerText = `$${data.balance}`;
+            document.getElementById('aiCounterDisplay').innerText = `AI 今日額度：${data.aiUsage} / ${data.aiMax}`;
+            
+            // 渲染歷史清單
+            const historyList = document.getElementById('historyList');
+            historyList.innerHTML = '';
+            
+            if (data.history.length === 0) {
+                historyList.innerHTML = `<li style="color: #a0aec0; text-align: center; padding: 20px;">暫無記帳紀錄</li>`;
+            } else {
+                data.history.reverse().forEach(item => {
+                    const li = document.createElement('li');
+                    li.className = 'history-item';
+                    
+                    const badgeClass = item.category === '花錢' ? 'badge-spend' : 'badge-save';
+                    li.innerHTML = `
+                        <span style="color: #718096; font-size: 13px;">[${item.timestamp}]</span> ${item.text}
+                        <span class="badge ${badgeClass}">${item.category} $${item.amount}</span>
+                    `;
+                    historyList.appendChild(li);
+                });
+            }
+        } catch (error) {
+            console.error("更新狀態時發生錯誤:", error);
+        }
+    }
+
+    // 點擊按鈕送出資料
+    async function submitBehavior() {
+        const inputElement = document.getElementById('behaviorInput');
+        const msgElement = document.getElementById('statusMsg');
+        const text = inputElement.value;
+
+        // 清除上一次的提示狀態
+        msgElement.style.display = 'none';
+        msgElement.className = 'status-msg';
+
+        if (!text || text.trim() === "") {
+            msgElement.style.display = 'block';
+            msgElement.classList.add('error-mode');
+            msgElement.innerText = "請先輸入一些行為文字喔！";
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/action', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ behaviorText: text })
+            });
+
+            const data = await response.json();
+
+            // ⚠️ 檢查是否觸及 AI 每日限制 (狀態碼 429)
+            if (response.status === 429) {
+                msgElement.style.display = 'block';
+                msgElement.classList.add('error-mode');
+                msgElement.innerText = data.message; // 顯示後端的「已達到今天使用上限」
+                return;
+            }
+
+            if (data.success) {
+                msgElement.style.display = 'block';
+                msgElement.classList.add('success-mode');
+                msgElement.innerText = data.message;
+                inputElement.value = ''; // 成功後清空輸入框
+            } else {
+                msgElement.style.display = 'block';
+                msgElement.classList.add('error-mode');
+                msgElement.innerText = data.message;
+            }
+
+            // 重新刷新畫面資料
+            updateStatus();
+
+        } catch (error) {
+            msgElement.style.display = 'block';
+            msgElement.classList.add('error-mode');
+            msgElement.innerText = "系統連線錯誤，請稍後再試！";
+            console.error("發送請求時發生錯誤:", error);
+        }
+    }
+</script>
+
+</body>
+</html>
